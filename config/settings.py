@@ -238,3 +238,5 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+WHITENOISE_MANIFEST_STRICT = False
