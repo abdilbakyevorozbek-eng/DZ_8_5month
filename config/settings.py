@@ -1,4 +1,6 @@
 from pathlib import Path
+import os
+
 from decouple import config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -12,6 +14,11 @@ ALLOWED_HOSTS = config(
     default='localhost,127.0.0.1',
     cast=lambda value: [host.strip() for host in value.split(',')]
 )
+
+RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    CSRF_TRUSTED_ORIGINS = [f'https://{RENDER_EXTERNAL_HOSTNAME}']
 
 INTERNAL_IPS = ["127.0.0.1", "localhost"]
 
