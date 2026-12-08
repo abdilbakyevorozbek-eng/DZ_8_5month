@@ -5,15 +5,17 @@ from decimal import Decimal, InvalidOperation
 from django.core.cache import cache
 from django.db.models import Prefetch
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
 from rest_framework import filters, serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 
-from .models import Game, Platform
-from .serializers import GameSerializer
+from .models import Game, Platform, Review
+from .serializers import GameSerializer, ReviewSerializer
 
 logger = logging.getLogger(__name__)
 CACHE_TTL = 60
@@ -96,11 +98,10 @@ class GameViewSet(viewsets.ModelViewSet):
                 raise ValidationError({"rating": "min_rating не может быть больше max_rating."})
 
             if min_value is not None:
-                queryset = queryset.filter(rating__gte=min_value) # GTE — Greater Than or Equal
+                queryset = queryset.filter(rating__gte=min_value)  # GTE — Greater Than or Equal
             if max_value is not None:
-                queryset = queryset.filter(rating__lte=max_value) # LTE — Less Than or Equal
+                queryset = queryset.filter(rating__lte=max_value)  # LTE — Less Than or Equal
         return queryset.distinct()
-
 
     @extend_schema(
         parameters=[
@@ -112,7 +113,6 @@ class GameViewSet(viewsets.ModelViewSet):
         ],
         tags=["Игры"],
     )
-
     def list(self, request, *args, **kwargs):
         return cached_response(request, lambda: super(GameViewSet, self).list(request, *args, **kwargs))
 
@@ -131,6 +131,36 @@ class GameViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         instance.delete()
         invalidate_games_cache()
+
+    @extend_schema(
+        methods=["GET"],
+        responses=ReviewSerializer(many=True),
+        tags=["Отзывы"],
+    )
+    @extend_schema(
+        methods=["POST"],
+        request=ReviewSerializer,
+        responses={201: ReviewSerializer, 400: OpenApiTypes.OBJECT},
+        tags=["Отзывы"],
+    )
+    @action(detail=True, methods=["get", "post"], url_path="reviews")
+    def reviews(self, request, pk=None):
+        game = get_object_or_404(Game, pk=pk)
+
+        if request.method == "GET":
+            queryset = Review.objects.filter(game=game)
+            page = self.paginate_queryset(queryset)
+            if page is not None:
+                serializer = ReviewSerializer(page, many=True)
+                return self.get_paginated_response(serializer.data)
+
+            serializer = ReviewSerializer(queryset, many=True)
+            return Response(serializer.data)
+
+        serializer = ReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(game=game)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class DeveloperGameViewSet(viewsets.ReadOnlyModelViewSet):

@@ -239,4 +239,5 @@ MAILERS = {
     },
 }
 
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 WHITENOISE_MANIFEST_STRICT = False
